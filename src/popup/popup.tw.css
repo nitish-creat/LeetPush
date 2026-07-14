@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base reset tuned for a fixed-size extension popup (no page scroll bounce, predictable scrollbars). */
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+/* Visible keyboard focus ring everywhere, including inside the glass cards — accessibility floor per design guidelines. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid theme('colors.accent.400');
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-slow,
+  .animate-fade-in {
+    animation: none !important;
+  }
+}
+
+@layer components {
+  .history-item {
+    @apply flex items-center justify-between gap-2 rounded-lg border border-glass-border bg-white/[0.02] px-2.5 py-2 animate-fade-in;
+  }
+
+  .difficulty-pill {
+    @apply text-[10px] font-medium px-1.5 py-0.5 rounded-md leading-none shrink-0;
+  }
+}

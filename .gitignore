@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-css/
+src/popup/_compiled.css
+src/options/_compiled.css
+*.zip
+.DS_Store
+npm-debug.log*
+.env

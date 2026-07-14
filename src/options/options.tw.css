@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid theme('colors.accent.400');
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-slow,
+  .animate-fade-in {
+    animation: none !important;
+  }
+}
+
+@layer components {
+  .preset-option {
+    @apply flex items-center gap-3 rounded-lg border border-glass-border bg-white/[0.02] px-3.5 py-2.5 cursor-pointer transition-colors hover:bg-white/[0.05];
+  }
+  .preset-option.selected {
+    @apply border-accent-500/50 bg-accent-500/10;
+  }
+  .token-chip {
+    @apply text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 border border-glass-border text-slate-400;
+  }
+}
