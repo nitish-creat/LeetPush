@@ -50,7 +50,9 @@ const els = {
   tokenList: document.getElementById('token-list'),
   saveSettingsBtn: document.getElementById('save-settings-btn'),
   saveResult: document.getElementById('save-result'),
-  clearHistoryBtn: document.getElementById('clear-history-btn')
+  clearHistoryBtn: document.getElementById('clear-history-btn'),
+  importBtn: document.getElementById('import-btn'),
+  importResult: document.getElementById('import-result')
 };
 
 let isTokenVisible = false;
@@ -135,6 +137,31 @@ function wireEvents() {
 
   els.saveSettingsBtn.addEventListener('click', handleSave);
   els.clearHistoryBtn.addEventListener('click', handleClearHistory);
+  els.importBtn.addEventListener('click', handleImport);
+}
+
+/** Handles "Import from GitHub" — scans repo and rebuilds local state. */
+async function handleImport() {
+  els.importBtn.disabled = true;
+  els.importBtn.textContent = 'Scanning repo…';
+  els.importResult.textContent = '';
+  els.importResult.className = 'text-xs text-slate-400';
+
+  const response = await sendMessage({ type: MESSAGE_TYPES.IMPORT_FROM_GITHUB });
+
+  els.importBtn.disabled = false;
+  els.importBtn.innerHTML = `
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    Import from GitHub
+  `;
+
+  if (response?.success) {
+    els.importResult.textContent = `Done — ${response.imported} problem${response.imported !== 1 ? 's' : ''} imported.`;
+    els.importResult.className = 'text-xs text-success';
+  } else {
+    els.importResult.textContent = response?.error ?? 'Import failed.';
+    els.importResult.className = 'text-xs text-danger';
+  }
 }
 
 /** Handles the "Connect" button: verifies the token, checks/creates repo visibility, persists on success. */

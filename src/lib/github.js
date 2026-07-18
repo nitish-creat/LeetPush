@@ -255,3 +255,88 @@ async function safeJson(res) {
     return null;
   }
 }
+
+/**
+ * Lists contents of a folder in the repo via GitHub Contents API.
+ * Returns array of {name, type, path} or empty array if folder doesn't exist.
+ * @param {string} token
+ * @param {string} owner
+ * @param {string} repo
+ * @param {string} folderPath - e.g. "Easy" or "Medium/0001-Two-Sum"
+ * @param {string} branch
+ * @returns {Promise<Array<{name: string, type: string, path: string}>>}
+ */
+async function listFolder(token, owner, repo, folderPath, branch) {
+  const url = `${GITHUB_API_BASE}/repos/${owner}/${repo}/contents/${encodeURIPath(folderPath)}?ref=${encodeURIComponent(branch)}`;
+  const res = await fetch(url, { headers: buildHeaders(token) });
+  if (res.status === 404) return [];
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Scans the GitHub repo and returns all problems already pushed,
+ * grouped by difficulty. Used by the "Import from GitHub" feature to
+ * rebuild chrome.storage.local state after the extension is reinstalled.
+ *
+ * Folder structure expected:
+ *   {difficulty}/{id}-{title}/solution.*
+ *
+ * @param {string} token
+ * @param {string} owner
+ * @param {string} repo
+ * @param {string} branch
+ * @param {(message: string) => void} [onProgress] - optional progress callback
+ * @returns {Promise<Array<{id: string, title: string, difficulty: string, path: string, language: string}>>}
+ */
+export async function scanRepoForProblems(token, owner, repo, branch, onProgress) {
+  const difficulties = ['Easy', 'Medium', 'Hard'];
+  const found = [];
+
+  for (const difficulty of difficulties) {
+    onProgress?.(`Scanning ${difficulty} problems...`);
+    const folders = await listFolder(token, owner, repo, difficulty, branch);
+    const problemFolders = folders.filter((f) => f.type === 'dir');
+
+    for (const folder of problemFolders) {
+      // folder.name is like "0739-Daily-Temperatures"
+      const nameMatch = folder.name.match(/^(\d+)-(.+)$/);
+      const id = nameMatch ? nameMatch[1].replace(/^0+/, '') : folder.name;
+      const titleSlug = nameMatch ? nameMatch[2] : folder.name;
+      const title = titleSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+      // Check what solution file exists to determine language
+      const contents = await listFolder(token, owner, repo, folder.path, branch);
+      const solutionFile = contents.find((f) => f.name.startsWith('solution.'));
+      const extension = solutionFile ? solutionFile.name.split('.').pop() : 'cpp';
+      const language = extensionToLanguage(extension);
+
+      found.push({
+        id: String(Number(id) || id),
+        title,
+        difficulty,
+        path: folder.path,
+        language
+      });
+    }
+  }
+
+  onProgress?.(`Found ${found.length} problems.`);
+  return found;
+}
+
+/**
+ * Maps file extension back to a display language name.
+ * @param {string} ext
+ * @returns {string}
+ */
+function extensionToLanguage(ext) {
+  const map = {
+    cpp: 'C++', java: 'Java', py: 'Python', js: 'JavaScript',
+    ts: 'TypeScript', cs: 'C#', go: 'Go', rb: 'Ruby', rs: 'Rust',
+    kt: 'Kotlin', swift: 'Swift', c: 'C', sql: 'MySQL', sh: 'Bash'
+  };
+  return map[ext] ?? ext.toUpperCase();
+}
+

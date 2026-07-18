@@ -11,7 +11,10 @@ import {
   clearHistory,
   getRetryQueue,
   setRetryQueue,
-  getUploadedProblem
+  getUploadedProblem,
+  upsertUploadedProblem,
+  recomputeStats,
+  getGithubToken
 } from '../lib/storage.js';
 import {
   enqueueRetry,
@@ -19,6 +22,7 @@ import {
   hasExceededRetryLimit,
   isReadyForRetry
 } from '../lib/retryQueue.js';
+import { scanRepoForProblems } from '../lib/github.js';
 
 /**
  * @fileoverview Manifest V3 background service worker.
@@ -162,6 +166,9 @@ async function handleMessage(message) {
     case MESSAGE_TYPES.PUSH_NOW:
       return handleManualUpload(message.payload);
 
+    case MESSAGE_TYPES.IMPORT_FROM_GITHUB:
+      return handleImportFromGithub();
+
     default:
       throw new Error(`Unknown message type: ${message.type}`);
   }
@@ -268,6 +275,61 @@ function broadcastStateUpdate() {
   chrome.runtime.sendMessage({ type: MESSAGE_TYPES.STATE_UPDATED }).catch(() => {
     /* no listener open — expected and harmless */
   });
+}
+
+/**
+ * Scans the GitHub repo for already-pushed problems and rebuilds
+ * chrome.storage.local state (uploaded problems map + stats).
+ * Called when user clicks "Import from GitHub" in settings.
+ * @returns {Promise<{success: boolean, imported: number, error?: string}>}
+ */
+async function handleImportFromGithub() {
+  try {
+    const token = await getGithubToken();
+    const settings = await getSettings();
+
+    if (!token) {
+      return { success: false, imported: 0, error: 'No GitHub token. Connect GitHub first.' };
+    }
+    if (!settings.githubUsername || !settings.repoName) {
+      return { success: false, imported: 0, error: 'No repository configured. Save settings first.' };
+    }
+
+    const problems = await scanRepoForProblems(
+      token,
+      settings.githubUsername,
+      settings.repoName,
+      settings.repoBranch
+    );
+
+    const timestamp = new Date().toISOString();
+
+    for (const problem of problems) {
+      // Only import problems not already tracked — don't overwrite
+      // existing records which may have richer data (codeHash, uploadCount).
+      const existing = await getUploadedProblem(problem.id);
+      if (!existing) {
+        await upsertUploadedProblem({
+          id: problem.id,
+          title: problem.title,
+          difficulty: problem.difficulty,
+          language: problem.language,
+          codeHash: '',  // unknown — we only have path info from the scan
+          path: problem.path,
+          uploadedAt: timestamp,
+          uploadCount: 1
+        });
+      }
+    }
+
+    await recomputeStats();
+    broadcastStateUpdate();
+
+    return { success: true, imported: problems.length };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Import failed';
+    return { success: false, imported: 0, error: message };
+  }
 }
 
 // Re-exported for potential reuse/testing; not used by Chrome's manifest loader directly.
